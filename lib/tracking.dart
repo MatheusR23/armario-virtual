@@ -118,6 +118,7 @@ class _TrackingPageState extends State<TrackingPage> {
         return ca != cb ? ca.compareTo(cb) : (a.lastUse ?? 0).compareTo(b.lastUse ?? 0);
       });
     final maxC = math.max(1, counts.values.fold<int>(0, (a, b) => math.max(a, b)));
+    final stale = trackItems.toList()..sort((a, b) => (a.lastUse ?? -100000).compareTo(b.lastUse ?? -100000));
     // ---- por parte
     final cats = ['cima', 'baixo', 'unica', 'calcado', 'acessorio'];
     final byCat = {
