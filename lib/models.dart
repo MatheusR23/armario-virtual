@@ -43,8 +43,14 @@ class Piece {
   int? lastWash;
   String? rule;
   String? photoPath;
+
+  /// Fotos além da principal ([photoPath]).
+  List<String> morePhotos;
   String? shape;
   bool deleted;
+
+  /// Todas as fotos, a principal primeiro.
+  List<String> get photos => [if (photoPath != null) photoPath!, ...morePhotos];
 
   Piece({
     required this.id,
@@ -62,7 +68,9 @@ class Piece {
     this.photoPath,
     this.shape,
     this.deleted = false,
-  }) : tags = tags ?? <String>[];
+    List<String>? morePhotos,
+  })  : tags = tags ?? <String>[],
+        morePhotos = morePhotos ?? <String>[];
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -78,6 +86,7 @@ class Piece {
         'lastWash': lastWash,
         'rule': rule,
         'photoPath': photoPath,
+        'morePhotos': morePhotos,
         'shape': shape,
         'deleted': deleted,
       };
@@ -98,6 +107,7 @@ class Piece {
         lastWash: (j['lastWash'] as num?)?.toInt(),
         rule: j['rule'] as String?,
         photoPath: j['photoPath'] as String?,
+        morePhotos: ((j['morePhotos'] as List?) ?? const []).map((e) => e.toString()).toList(),
         shape: j['shape'] as String?,
         deleted: (j['deleted'] as bool?) ?? false,
       );
@@ -106,7 +116,7 @@ class Piece {
 class Look {
   String id;
   String name;
-  String occasion;
+  List<String> occasions;
   bool fav;
   List<String> cima;
   List<String> baixo;
@@ -121,7 +131,7 @@ class Look {
   Look({
     required this.id,
     required this.name,
-    required this.occasion,
+    List<String>? occasions,
     this.fav = false,
     List<String>? cima,
     List<String>? baixo,
@@ -130,10 +140,14 @@ class Look {
     this.uses = 0,
     List<ColorTag>? colors,
     this.photoPath,
-  })  : cima = cima ?? <String>[],
+  })  : occasions = occasions ?? <String>[],
+        cima = cima ?? <String>[],
         baixo = baixo ?? <String>[],
         acess = acess ?? <String>[],
         colors = colors ?? <ColorTag>[];
+
+  /// Ocasiões para exibir ("Trabalho, Festa").
+  String get occasion => occasions.join(', ');
 
   List<String> pieceIds() {
     final out = <String>[];
@@ -146,7 +160,7 @@ class Look {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
-        'occasion': occasion,
+        'occasions': occasions,
         'fav': fav,
         'cima': cima,
         'baixo': baixo,
@@ -162,7 +176,10 @@ class Look {
     return Look(
       id: j['id'] as String,
       name: j['name'] as String,
-      occasion: (j['occasion'] as String?) ?? '',
+      // Versões antigas tinham uma ocasião só, em 'occasion'.
+      occasions: j['occasions'] is List
+          ? ls('occasions')
+          : [if ((j['occasion'] as String? ?? '').isNotEmpty) j['occasion'] as String],
       fav: (j['fav'] as bool?) ?? false,
       cima: ls('cima'),
       baixo: ls('baixo'),

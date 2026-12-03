@@ -108,6 +108,11 @@ class C {
   /// Chip/aba selecionado (fundo escuro no claro, claro no escuro).
   static const accent = AppColor(0xFF1D2930, 0xFFE6EDF0);
   static const onAccent = AppColor(0xFFFFFFFF, 0xFF11181C);
+
+  /// Laranja, cor secundária: destaques, contadores e indicadores.
+  static const secondary = AppColor(0xFFB85A14, 0xFFF59E5B);
+  static const onSecondary = AppColor(0xFFFFFFFF, 0xFF2A1404);
+  static const secondaryLight = AppColor(0xFFFBE7D6, 0xFF3A2414);
 }
 
 ThemeData buildTheme(bool dark) {
@@ -116,6 +121,8 @@ ThemeData buildTheme(bool dark) {
     brightness: dark ? Brightness.dark : Brightness.light,
     primary: C.primary,
     onPrimary: C.onPrimary,
+    secondary: C.secondary,
+    onSecondary: C.onSecondary,
     surface: C.surface,
     onSurface: C.text,
     error: C.error,

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'backup.dart';
 import 'catalog.dart';
+import 'lists.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'weather.dart';
@@ -53,10 +55,33 @@ class _MenuPageState extends State<MenuPage> {
             Card2(
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: C.primary,
-                    child: Text(initial, style: const TextStyle(color: C.onPrimary, fontSize: 24, fontWeight: FontWeight.w700)),
+                  Semantics(
+                    button: true,
+                    label: 'Foto de perfil',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _profilePhoto(context),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          ProfileAvatar(radius: 32, initial: initial),
+                          Positioned(
+                            right: -4,
+                            bottom: -4,
+                            child: Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: C.secondary,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: C.surface, width: 2),
+                              ),
+                              child: const Icon(Icons.photo_camera_outlined, size: 14, color: C.onSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -78,6 +103,21 @@ class _MenuPageState extends State<MenuPage> {
                 title: const Text('Regras pós-uso', style: TextStyle(fontWeight: FontWeight.w600)),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => showAppSheet(context, (_) => const RulesSheet()),
+              ),
+            ),
+            _header('Listas'),
+            Card2(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final k in ListKind.values)
+                    ListTile(
+                      leading: Icon(kListIcons[k], color: C.primaryDark),
+                      title: Text(kListTitles[k]!, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => showListEditor(context, k),
+                    ),
+                ],
               ),
             ),
             _header('Aparência e idioma'),
@@ -266,6 +306,48 @@ class _MenuPageState extends State<MenuPage> {
     if (mounted) {
       toast(context, 'Backup restaurado.');
     }
+  }
+
+  Future<void> _profilePhoto(BuildContext context) {
+    final has = store.profilePhoto != null;
+    return showAppSheet(
+      context,
+      (ctx) => SheetFrame(
+        title: 'Foto de perfil',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Câmera'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final path = await pickAppPhoto(context, ImageSource.camera);
+                if (path != null) store.setProfilePhoto(path);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeria'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final path = await pickAppPhoto(context, ImageSource.gallery);
+                if (path != null) store.setProfilePhoto(path);
+              },
+            ),
+            if (has)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded, color: C.danger),
+                title: const Text('Remover foto', style: TextStyle(color: C.danger)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  store.setProfilePhoto(null);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _header(String text) => Padding(

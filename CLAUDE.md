@@ -27,6 +27,7 @@ App Android em Flutter para organizar roupas, montar looks em camadas, registrar
 | `tracking.dart` | Rastreio: períodos e intervalo personalizado, ranking, calendário por peça ou look |
 | `menu.dart` | Perfil, regras pós-uso, backup (salvar, enviar, restaurar), dados, feedback por e-mail |
 | `backup.dart` | Monta/lê o `.zip` de backup, salvar em arquivo, compartilhar, restaurar, CSV |
+| `lists.dart` | Configurações → Listas: editar/apagar cores, tipos, tags e ocasiões |
 | `history.dart` | Histórico de usos (aba Histórico do Rastreio): lista look/peças + data, editar data, look e peças, apagar, adicionar uso |
 | `weather.dart` | Clima resumido (Open-Meteo, sem chave): busca de cidade, faixa no Início, cache no JSON |
 
@@ -49,6 +50,12 @@ Navegação: `tabIndex` (ValueNotifier) com 4 abas — Guarda-Roupas, Início (p
 - Ocasiões: padrão + `customOccasions` (criadas no formulário do look).
 - Cores novas: seletor livre `HsvColorPicker` (matiz, saturação/brilho e código hex).
 - Widgets que leem o `store` dentro de um `ListenableBuilder` não podem ser `const` (não seriam redesenhados).
+- Listas editáveis: `typeList`, `colorList` e `occasionList` guardam a lista completa (padrão + criadas). Dados antigos (`customTypes`/`customColors`/`customOccasions`) são convertidos ao carregar. Tipo em uso não pode ser apagado.
+- Look tem várias ocasiões (`occasions`; `occasion` é só o texto para exibir). JSON antigo com `occasion` é convertido.
+- Uso cujas peças são exatamente as de um look salvo fica ligado a esse look (`matchLook`), inclusive usos antigos ao carregar.
+- Peça: `photoPath` é a capa e `morePhotos` as demais (backup inclui todas e a foto de perfil).
+- Cor secundária laranja (`C.secondary`): barra das abas, contadores, botão "Ver todas" do Início.
+- Pilha: modo "Uma a uma" (→ cesto, ← guardar, ↓ pular) ou "Todas".
 - Seletores de visualização (`SegTabs`) = abas com barra embaixo (estilo YouTube); opções de filtro = `YtChip`.
 
 ## Decisões e diferenças em relação ao prompt original

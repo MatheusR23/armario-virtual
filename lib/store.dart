@@ -54,14 +54,16 @@ class Store extends ChangeNotifier {
   List<LookLog> lookLog = [];
   List<Wash> washes = [];
   List<Removal> removals = [];
-  List<PieceType> customTypes = [];
-  List<ColorTag> customColors = [];
+  /// Tipos e cores disponíveis (padrão + criados), editáveis em Configurações.
+  List<PieceType> typeList = List<PieceType>.of(kTypes);
+  List<ColorTag> colorList = List<ColorTag>.of(kColors);
   List<String> extraTags = [];
-  List<String> customOccasions = [];
+  List<String> occasionList = List<String>.of(kOccasions);
   List<Wear> wears = [];
   WeatherData? weather;
   Map<String, String> rules = {};
   String profileName = '';
+  String? profilePhoto;
   int cols = 2;
 
   Selection sel = Selection();
@@ -71,8 +73,8 @@ class Store extends ChangeNotifier {
 
   // ---------------------------------------------------------------- consultas
   List<Piece> get live => items.where((p) => !p.deleted).toList();
-  List<PieceType> get allTypes => [...kTypes, ...customTypes];
-  List<ColorTag> get allColors => [...kColors, ...customColors];
+  List<PieceType> get allTypes => typeList;
+  List<ColorTag> get allColors => colorList;
 
   PieceType typeById(String id) {
     for (final t in allTypes) {
@@ -167,14 +169,15 @@ class Store extends ChangeNotifier {
         'lookLog': lookLog.map((e) => e.toJson()).toList(),
         'washes': washes.map((e) => e.toJson()).toList(),
         'removals': removals.map((e) => e.toJson()).toList(),
-        'customTypes': customTypes.map((e) => e.toJson()).toList(),
-        'customColors': customColors.map((e) => e.toJson()).toList(),
+        'typeList': typeList.map((e) => e.toJson()).toList(),
+        'colorList': colorList.map((e) => e.toJson()).toList(),
         'extraTags': extraTags,
-        'customOccasions': customOccasions,
+        'occasionList': occasionList,
         'wears': wears.map((e) => e.toJson()).toList(),
         'weather': weather?.toJson(),
         'rules': rules,
         'profileName': profileName,
+        'profilePhoto': profilePhoto,
         'cols': cols,
         'theme': themeMode.value,
       };
@@ -189,15 +192,32 @@ class Store extends ChangeNotifier {
     lookLog = l('lookLog').map(LookLog.fromJson).toList();
     washes = l('washes').map(Wash.fromJson).toList();
     removals = l('removals').map(Removal.fromJson).toList();
-    customTypes = l('customTypes').map(PieceType.fromJson).toList();
-    customColors = l('customColors').map(ColorTag.fromJson).toList();
+    // Versões antigas guardavam só os tipos/cores criados.
+    typeList = j['typeList'] is List
+        ? l('typeList').map(PieceType.fromJson).toList()
+        : [...kTypes, ...l('customTypes').map(PieceType.fromJson)];
+    colorList = j['colorList'] is List
+        ? l('colorList').map(ColorTag.fromJson).toList()
+        : [...kColors, ...l('customColors').map(ColorTag.fromJson)];
     extraTags = ((j['extraTags'] as List?) ?? const []).map((e) => e.toString()).toList();
-    customOccasions = ((j['customOccasions'] as List?) ?? const []).map((e) => e.toString()).toList();
+    if (j['occasionList'] is List) {
+      occasionList = (j['occasionList'] as List).map((e) => e.toString()).toList();
+    } else {
+      occasionList = List<String>.of(kOccasions);
+      final old = [
+        ...((j['customOccasions'] as List?) ?? const []).map((e) => e.toString()),
+        for (final lk in looks) ...lk.occasions,
+      ];
+      for (final o in old) {
+        if (o.isNotEmpty && !occasionList.contains(o)) occasionList.add(o);
+      }
+    }
     if (j['wears'] is List) {
       wears = l('wears').map(Wear.fromJson).toList();
     } else {
       _migrateWears();
     }
+    _linkLooks();
     final w = j['weather'];
     weather = w is Map ? WeatherData.fromJson(Map<String, dynamic>.from(w)) : null;
     rules = {};
@@ -206,9 +226,33 @@ class Store extends ChangeNotifier {
       r.forEach((k, v) => rules[k.toString()] = v.toString());
     }
     profileName = (j['profileName'] as String?) ?? '';
+    profilePhoto = j['profilePhoto'] as String?;
     cols = ((j['cols'] as num?)?.toInt() ?? 2).clamp(kMinCols, kMaxCols);
     final th = j['theme'];
     if (th is String && const ['sistema', 'claro', 'escuro'].contains(th)) themeMode.value = th;
+  }
+
+  /// Look salvo com exatamente as mesmas peças, se houver.
+  Look? matchLook(Iterable<String> ids) {
+    final set = ids.toSet();
+    if (set.isEmpty) return null;
+    for (final l in looks) {
+      final ls = l.pieceIds().toSet();
+      if (ls.length == set.length && ls.containsAll(set)) return l;
+    }
+    return null;
+  }
+
+  /// Usos sem look cujas peças são as de um look salvo passam a mostrar o look.
+  void _linkLooks() {
+    for (final w in wears) {
+      if (lookById(w.lookId) != null) continue;
+      final lk = matchLook(w.items);
+      if (lk == null) continue;
+      w.lookId = lk.id;
+      lk.uses++;
+      if (!lookLog.any((x) => x.lookId == lk.id && x.day == w.day)) lookLog.add(LookLog(lk.id, w.day));
+    }
   }
 
   /// Dados antigos (sem histórico): agrupa os usos por dia e liga ao look
@@ -282,11 +326,12 @@ class Store extends ChangeNotifier {
     lookLog = [];
     washes = [];
     removals = [];
-    customTypes = [];
-    customColors = [];
+    typeList = List<PieceType>.of(kTypes);
+    colorList = List<ColorTag>.of(kColors);
     extraTags = [];
-    customOccasions = [];
+    occasionList = List<String>.of(kOccasions);
     wears = [];
+    profilePhoto = null;
     rules = {};
     undo = null;
     sel = Selection();
@@ -463,7 +508,7 @@ class Store extends ChangeNotifier {
       final w = Wear(
         id: 'w${DateTime.now().millisecondsSinceEpoch}',
         day: day,
-        lookId: lookById(sel.fromLook)?.id,
+        lookId: matchLook(ok)?.id ?? lookById(sel.fromLook)?.id,
         items: ok,
       );
       wears.add(w);
@@ -544,7 +589,7 @@ class Store extends ChangeNotifier {
     }
     final w = old ?? Wear(id: 'w${DateTime.now().millisecondsSinceEpoch}', day: day);
     w.day = day;
-    w.lookId = lookById(lookId)?.id;
+    w.lookId = lookById(lookId)?.id ?? matchLook(list)?.id;
     w.items = list;
     if (old == null) wears.add(w);
     _applyWear(w, 1);
@@ -667,12 +712,12 @@ class Store extends ChangeNotifier {
     tabIndex.value = 1;
   }
 
-  void saveLook(String name, String occasion, {List<ColorTag> colors = const [], String? photoPath}) {
+  void saveLook(String name, List<String> occasions, {List<ColorTag> colors = const [], String? photoPath}) {
     final id = 'l${DateTime.now().millisecondsSinceEpoch}';
     looks.add(Look(
       id: id,
       name: name,
-      occasion: occasion,
+      occasions: List<String>.of(occasions),
       cima: sel.cima.whereType<String>().toList(),
       baixo: sel.baixo.whereType<String>().toList(),
       calcado: sel.calcado,
@@ -685,11 +730,11 @@ class Store extends ChangeNotifier {
   }
 
   void updateLook(String id,
-      {required String name, required String occasion, required List<ColorTag> colors, String? photoPath}) {
+      {required String name, required List<String> occasions, required List<ColorTag> colors, String? photoPath}) {
     final l = lookById(id);
     if (l == null) return;
     l.name = name;
-    l.occasion = occasion;
+    l.occasions = List<String>.of(occasions);
     l.colors = List<ColorTag>.of(colors);
     l.photoPath = photoPath;
     commit();
@@ -711,12 +756,11 @@ class Store extends ChangeNotifier {
 
   /// Ocasiões padrão, criadas e as já usadas nos looks.
   List<String> get occasions {
-    final s = <String>[...kOccasions];
-    for (final o in customOccasions) {
-      if (!s.contains(o)) s.add(o);
-    }
+    final s = <String>[...occasionList];
     for (final l in looks) {
-      if (l.occasion.isNotEmpty && !s.contains(l.occasion)) s.add(l.occasion);
+      for (final o in l.occasions) {
+        if (o.isNotEmpty && !s.contains(o)) s.add(o);
+      }
     }
     return s;
   }
@@ -726,7 +770,7 @@ class Store extends ChangeNotifier {
     final n = name.trim();
     if (n.isEmpty) return 'Informe a ocasião.';
     if (occasions.any((o) => norm(o) == norm(n))) return 'Essa ocasião já existe.';
-    customOccasions.add(n);
+    occasionList.add(n);
     commit();
     return null;
   }
@@ -744,7 +788,7 @@ class Store extends ChangeNotifier {
     looks.add(Look(
       id: 'l${DateTime.now().millisecondsSinceEpoch}',
       name: '${l.name} (cópia)',
-      occasion: l.occasion,
+      occasions: List<String>.of(l.occasions),
       cima: List<String>.of(l.cima),
       baixo: List<String>.of(l.baixo),
       calcado: l.calcado,
@@ -773,6 +817,7 @@ class Store extends ChangeNotifier {
     required bool patterned,
     required String status,
     String? photoPath,
+    List<String> morePhotos = const [],
   }) {
     items.add(Piece(
       id: 'n${DateTime.now().millisecondsSinceEpoch}',
@@ -783,6 +828,7 @@ class Store extends ChangeNotifier {
       patterned: patterned,
       status: status,
       photoPath: photoPath,
+      morePhotos: List<String>.of(morePhotos),
     ));
     commit();
   }
@@ -796,6 +842,7 @@ class Store extends ChangeNotifier {
     required bool patterned,
     required String status,
     String? photoPath,
+    List<String> morePhotos = const [],
   }) {
     final p = byId(id);
     if (p == null) return;
@@ -807,6 +854,7 @@ class Store extends ChangeNotifier {
     p.patterned = patterned;
     p.status = status;
     p.photoPath = photoPath;
+    p.morePhotos = List<String>.of(morePhotos);
     commit();
   }
 
@@ -843,7 +891,7 @@ class Store extends ChangeNotifier {
     if (n.isEmpty) return 'Informe o nome do tipo.';
     if (allTypes.any((t) => norm(t.name) == norm(n))) return 'Já existe um tipo com esse nome.';
     final id = 't${DateTime.now().millisecondsSinceEpoch}';
-    customTypes.add(PieceType(id, n, cat, rule, kCatShape[cat] ?? 'tee', custom: true));
+    typeList.add(PieceType(id, n, cat, rule, kCatShape[cat] ?? 'tee', custom: true));
     commit();
     onCreated(id);
     return null;
@@ -854,7 +902,7 @@ class Store extends ChangeNotifier {
     if (n.isEmpty) return 'Dê um nome à cor.';
     if (allColors.any((c) => norm(c.name) == norm(n))) return 'Já existe uma cor com esse nome.';
     final c = ColorTag(n, hex);
-    customColors.add(c);
+    colorList.add(c);
     commit();
     onCreated(c);
     return null;
@@ -865,6 +913,115 @@ class Store extends ChangeNotifier {
       extraTags.add(t);
       commit();
     }
+  }
+
+  void setProfilePhoto(String? path) {
+    profilePhoto = path;
+    commit();
+  }
+
+  // ---------------------------------------------------------------- Listas (Configurações)
+  int colorUses(ColorTag c) =>
+      live.where((p) => p.colors.any((x) => x.name == c.name)).length +
+      looks.where((l) => l.colors.any((x) => x.name == c.name)).length;
+
+  String? editColor(ColorTag old, String name, int hex) {
+    final n = name.trim();
+    if (n.isEmpty) return 'Dê um nome à cor.';
+    if (colorList.any((c) => c.name != old.name && norm(c.name) == norm(n))) return 'Já existe uma cor com esse nome.';
+    final nc = ColorTag(n, hex);
+    final i = colorList.indexWhere((c) => c.name == old.name);
+    if (i >= 0) colorList[i] = nc;
+    List<ColorTag> swap(List<ColorTag> l) => [for (final c in l) c.name == old.name ? nc : c];
+    for (final p in items) {
+      p.colors = swap(p.colors);
+    }
+    for (final l in looks) {
+      l.colors = swap(l.colors);
+    }
+    commit();
+    return null;
+  }
+
+  void deleteColor(ColorTag c) {
+    colorList.removeWhere((x) => x.name == c.name);
+    for (final p in items) {
+      p.colors.removeWhere((x) => x.name == c.name);
+    }
+    for (final l in looks) {
+      l.colors.removeWhere((x) => x.name == c.name);
+    }
+    commit();
+  }
+
+  int typeUses(String id) => live.where((p) => p.typeId == id).length;
+
+  String? editType(String id, String name, String cat) {
+    final n = name.trim();
+    if (n.isEmpty) return 'Informe o nome do tipo.';
+    if (typeList.any((t) => t.id != id && norm(t.name) == norm(n))) return 'Já existe um tipo com esse nome.';
+    final i = typeList.indexWhere((t) => t.id == id);
+    if (i < 0) return null;
+    final t = typeList[i];
+    typeList[i] = PieceType(id, n, cat, t.rule, cat == t.cat ? t.shape : (kCatShape[cat] ?? t.shape), custom: t.custom);
+    commit();
+    return null;
+  }
+
+  /// Só apaga tipos sem peças. Retorna a mensagem de erro, ou null.
+  String? deleteType(String id) {
+    final n = typeUses(id);
+    if (n > 0) return 'Usado em ${plural(n, 'peça', 'peças')}. Troque o tipo delas antes.';
+    typeList.removeWhere((t) => t.id == id);
+    rules.remove(id);
+    commit();
+    return null;
+  }
+
+  List<String> get tagList => <String>{...allTags, ...extraTags}.toList()..sort();
+  int tagUses(String t) => live.where((p) => p.tags.contains(t)).length;
+
+  String? renameTag(String old, String name) {
+    final n = name.trim().replaceAll(RegExp(r'^#+'), '').trim().toLowerCase();
+    if (n.isEmpty) return 'Escreva o nome da tag.';
+    if (n != old && tagList.contains(n)) return 'Essa tag já existe.';
+    for (final p in items) {
+      p.tags = [for (final t in p.tags) t == old ? n : t];
+    }
+    extraTags = [for (final t in extraTags) t == old ? n : t];
+    commit();
+    return null;
+  }
+
+  void deleteTag(String t) {
+    for (final p in items) {
+      p.tags.remove(t);
+    }
+    extraTags.remove(t);
+    commit();
+  }
+
+  int occasionUses(String o) => looks.where((l) => l.occasions.contains(o)).length;
+
+  String? renameOccasion(String old, String name) {
+    final n = name.trim();
+    if (n.isEmpty) return 'Informe a ocasião.';
+    if (occasions.any((o) => o != old && norm(o) == norm(n))) return 'Essa ocasião já existe.';
+    occasionList = [for (final o in occasionList) o == old ? n : o];
+    if (!occasionList.contains(n)) occasionList.add(n);
+    for (final l in looks) {
+      l.occasions = [for (final o in l.occasions) o == old ? n : o];
+    }
+    commit();
+    return null;
+  }
+
+  void deleteOccasion(String o) {
+    occasionList.remove(o);
+    for (final l in looks) {
+      l.occasions.remove(o);
+    }
+    commit();
   }
 
   void setName(String v) {

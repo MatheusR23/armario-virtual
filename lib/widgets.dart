@@ -127,6 +127,83 @@ Future<String?> pickAppPhoto(BuildContext context, ImageSource source) async {
   }
 }
 
+/// Várias fotos da galeria de uma vez, já reduzidas como em [pickAppPhoto].
+Future<List<String>> pickAppPhotos(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final xs = await ImagePicker().pickMultiImage(maxHeight: kPhotoMaxHeight, imageQuality: 85);
+    if (xs.isEmpty) return const [];
+    final dir = await getApplicationDocumentsDirectory();
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final out = <String>[];
+    for (var i = 0; i < xs.length; i++) {
+      final dest = '${dir.path}/foto_${ts}_$i.jpg';
+      await xs[i].saveTo(dest);
+      out.add(dest);
+    }
+    return out;
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(content: Text('Galeria indisponível.')));
+    return const [];
+  }
+}
+
+/// Fotos lado a lado para deslizar, com pontinhos embaixo.
+class PhotoPager extends StatefulWidget {
+  final List<String> paths;
+  final double radius;
+  const PhotoPager(this.paths, {super.key, this.radius = 20});
+  @override
+  State<PhotoPager> createState() => _PhotoPagerState();
+}
+
+class _PhotoPagerState extends State<PhotoPager> {
+  int _i = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(widget.radius),
+            child: PageView.builder(
+              itemCount: widget.paths.length,
+              onPageChanged: (i) => setState(() => _i = i),
+              itemBuilder: (context, i) => Container(
+                color: C.tile,
+                child: Image.file(File(widget.paths[i]),
+                    fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox()),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 8,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < widget.paths.length; i++)
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == _i ? C.secondary : const Color(0x99FFFFFF),
+                    border: Border.all(color: const Color(0x331D2930)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Bolinhas de cor sobrepostas (ex.: cores de um look).
 class ColorDots extends StatelessWidget {
   final List<ColorTag> colors;
@@ -394,7 +471,7 @@ class SegTabs<T> extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(color: o.$1 == value ? C.accent : const Color(0x00000000), width: 3),
+                        bottom: BorderSide(color: o.$1 == value ? C.secondary : const Color(0x00000000), width: 3),
                       ),
                     ),
                     alignment: Alignment.center,
@@ -909,4 +986,25 @@ String nearestColorName(int hex) {
     }
   }
   return best;
+}
+
+/// Foto de perfil, ou a inicial do nome quando não há foto.
+class ProfileAvatar extends StatelessWidget {
+  final double radius;
+  final String initial;
+  const ProfileAvatar({super.key, this.radius = 20, this.initial = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final path = store.profilePhoto;
+    final has = path != null && File(path).existsSync();
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: C.primary,
+      backgroundImage: has ? FileImage(File(path)) : null,
+      child: has
+          ? null
+          : Text(initial, style: TextStyle(color: C.onPrimary, fontSize: radius * 0.8, fontWeight: FontWeight.w700)),
+    );
+  }
 }

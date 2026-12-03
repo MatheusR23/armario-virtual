@@ -42,26 +42,29 @@ Future<(Uint8List, BackupInfo)> buildBackup() async {
     ...(data['items'] as List).cast<Map<String, dynamic>>(),
     ...(data['looks'] as List).cast<Map<String, dynamic>>(),
   ];
-  for (final it in withPhotos) {
-    final path = it['photoPath'] as String?;
-    if (path == null) continue;
+  // Coloca a foto no zip (uma vez só) e devolve o nome dela lá dentro.
+  Future<String?> pack(Object? path) async {
+    if (path is! String) return null;
     final known = entries[path];
-    if (known != null) {
-      it['photoPath'] = known;
-      continue;
-    }
+    if (known != null) return known;
     final f = File(path);
-    if (!await f.exists()) {
-      it['photoPath'] = null;
-      continue;
-    }
+    if (!await f.exists()) return null;
     final bytes = await f.readAsBytes();
     final name = 'fotos/${entries.length + 1}_${_baseName(path)}';
     entries[path] = name;
     // Fotos já são JPEG comprimido; guardar sem recomprimir é mais rápido.
     archive.addFile(ArchiveFile.noCompress(name, bytes.length, bytes));
-    it['photoPath'] = name;
+    return name;
   }
+
+  for (final it in withPhotos) {
+    it['photoPath'] = await pack(it['photoPath']);
+    final more = it['morePhotos'];
+    if (more is List) {
+      it['morePhotos'] = [for (final m in more) await pack(m)].whereType<String>().toList();
+    }
+  }
+  data['profilePhoto'] = await pack(data['profilePhoto']);
   data['app'] = 'armario-virtual';
   data['exportedAt'] = DateTime.now().toIso8601String();
   archive.addFile(ArchiveFile.string(_jsonEntry, const JsonEncoder.withIndent('  ').convert(data)));
@@ -182,7 +185,10 @@ class PendingBackup {
   int get pieces => _items.where((e) => e['deleted'] != true).length;
   int get looks => _looks.length;
   int get uses => (data['log'] as List?)?.length ?? 0;
-  int get photos => [..._items, ..._looks].where((e) => e['photoPath'] != null).length;
+  int get photos =>
+      [..._items, ..._looks].where((e) => e['photoPath'] != null).length +
+      _items.fold<int>(0, (a, e) => a + ((e['morePhotos'] as List?)?.length ?? 0)) +
+      (data['profilePhoto'] != null ? 1 : 0);
 
   /// Extrai as fotos para a pasta do app e substitui os dados atuais.
   Future<BackupInfo> apply() async {
@@ -191,9 +197,9 @@ class PendingBackup {
     final written = <String, String>{};
     var restored = 0;
     var i = 0;
-    for (final it in [..._items, ..._looks]) {
-      final path = it['photoPath'];
-      if (path is! String) continue;
+    // Tira a foto do zip para a pasta do app e devolve o caminho novo.
+    Future<String?> unpack(Object? path) async {
+      if (path is! String) return null;
       String? dest;
       final a = archive;
       if (a != null && path.startsWith('fotos/')) {
@@ -211,9 +217,18 @@ class PendingBackup {
         // JSON antigo: a foto continua no mesmo lugar deste celular.
         dest = path;
       }
-      it['photoPath'] = dest;
       if (dest != null) restored++;
+      return dest;
     }
+
+    for (final it in [..._items, ..._looks]) {
+      it['photoPath'] = await unpack(it['photoPath']);
+      final more = it['morePhotos'];
+      if (more is List) {
+        it['morePhotos'] = [for (final m in more) await unpack(m)].whereType<String>().toList();
+      }
+    }
+    data['profilePhoto'] = await unpack(data['profilePhoto']);
     store.restore(data);
     return BackupInfo(store.live.length, store.looks.length, store.log.length, restored);
   }

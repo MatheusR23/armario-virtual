@@ -118,31 +118,6 @@ class _TrackingPageState extends State<TrackingPage> {
         return ca != cb ? ca.compareTo(cb) : (a.lastUse ?? 0).compareTo(b.lastUse ?? 0);
       });
     final maxC = math.max(1, counts.values.fold<int>(0, (a, b) => math.max(a, b)));
-    final byCount = trackItems.toList()..sort((a, b) => (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0));
-    final top = byCount.isNotEmpty && (counts[byCount.first.id] ?? 0) > 0 ? byCount.first : null;
-    final stale = trackItems.toList()..sort((a, b) => (a.lastUse ?? -100000).compareTo(b.lastUse ?? -100000));
-    final cimaW = liveW.where((w) => store.catOf(pieces[w.itemId]!) == 'cima').toList();
-    final topLook = store.looks.isEmpty ? null : (store.looks.toList()..sort((a, b) => b.uses.compareTo(a.uses))).first;
-
-    final insights = <(String, String, VoidCallback)>[
-      if (top != null)
-        ('Mais usada', '${top.name} · ${plural(counts[top.id]!, 'uso', 'usos')}',
-            () => showPieceDetail(context, top.id)),
-      if (stale.isNotEmpty)
-        (
-          'Esquecida',
-          stale.first.lastUse == null
-              ? '${stale.first.name} · nunca usada'
-              : '${stale.first.name} · ${t - stale.first.lastUse!} dias',
-          () => showPieceDetail(context, stale.first.id)
-        ),
-      if (cimaW.isNotEmpty)
-        ('Antes de lavar', 'Peças de cima: ${nf(avg(cimaW))} usos', () => setState(() => _cat = 'cima')),
-      if (topLook != null && topLook.uses > 0)
-        ('Look favorito', '${topLook.name} · ${plural(topLook.uses, 'uso', 'usos')}',
-            () => showLookDialog(context, topLook.id)),
-    ];
-
     // ---- por parte
     final cats = ['cima', 'baixo', 'unica', 'calcado', 'acessorio'];
     final byCat = {
@@ -211,53 +186,6 @@ class _TrackingPageState extends State<TrackingPage> {
           ],
         ),
         const SizedBox(height: 24),
-        if (insights.isNotEmpty) ...[
-          const Text('Insights', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 132,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: insights.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, i) {
-                final ins = insights[i];
-                return SizedBox(
-                  width: 240,
-                  child: Material(
-                    color: C.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: ins.$3,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(children: [
-                              const Icon(Icons.lightbulb_outline_rounded, size: 16, color: C.primaryDark),
-                              const SizedBox(width: 6),
-                              Text(ins.$1.toUpperCase(),
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.primaryDark)),
-                            ]),
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: Text(ins.$2,
-                                  overflow: TextOverflow.fade, style: const TextStyle(fontSize: 15, height: 1.35)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 24),
-        ],
-
         // ---- ranking
         Card2(
           child: Column(

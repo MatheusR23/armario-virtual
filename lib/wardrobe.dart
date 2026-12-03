@@ -134,7 +134,7 @@ class _WardrobePageState extends State<WardrobePage> {
     final q = norm(_lq);
     final list = store.looks.where((l) {
       if (_lFav && !l.fav) return false;
-      if (_lOcc.isNotEmpty && !_lOcc.contains(l.occasion)) return false;
+      if (_lOcc.isNotEmpty && !l.occasions.any(_lOcc.contains)) return false;
       final colors = store.lookColors(l);
       if (_lColors.isNotEmpty && !colors.any((c) => _lColors.contains(c.name))) return false;
       if (q.isEmpty) return true;
@@ -298,8 +298,8 @@ class _WardrobePageState extends State<WardrobePage> {
           style: IconButton.styleFrom(backgroundColor: _filtersOpen ? C.primaryLight : null),
           icon: Badge(
             isLabelVisible: n > 0,
-            backgroundColor: C.accent,
-            textColor: C.onAccent,
+            backgroundColor: C.secondary,
+            textColor: C.onSecondary,
             label: Text('$n'),
             child: const Icon(Icons.tune_rounded),
           ),
@@ -423,7 +423,7 @@ class _WardrobePageState extends State<WardrobePage> {
 
     if (_looksSeg) {
       final occOpts = [
-        for (final o in {for (final l in store.looks) l.occasion}.where((o) => o.isNotEmpty)) (o, o),
+        for (final o in {for (final l in store.looks) ...l.occasions}.where((o) => o.isNotEmpty)) (o, o),
       ];
       cats.addAll([
         _catButton('cor', Icons.palette_outlined, _label('Cor', _lColors, (v) => v), _lColors.isNotEmpty),
@@ -795,7 +795,10 @@ class PieceDetailSheet extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: 220, child: PieceArt(p, radius: 20, padding: 36)),
+              SizedBox(
+                height: 220,
+                child: p.photos.length > 1 ? PhotoPager(p.photos) : PieceArt(p, radius: 20, padding: 36),
+              ),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 8,

@@ -32,17 +32,36 @@ class HomePage extends StatelessWidget {
             ListView(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 220),
               children: [
-                Text(
-                  name.isEmpty ? 'Olá!' : 'Olá, $name',
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.2),
+                Row(
+                  children: [
+                    if (store.profilePhoto != null) ...[
+                      ProfileAvatar(radius: 22, initial: name.isEmpty ? '' : name[0].toUpperCase()),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        name.isEmpty ? 'Olá!' : 'Olá, $name',
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.2),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 // Sem const: precisa redesenhar quando o clima muda.
                 // ignore: prefer_const_constructors
                 WeatherStrip(),
                 const SizedBox(height: 16),
-                const Center(
-                  child: Text('Roupas de hoje', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Roupas de hoje', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: () => showLookPicker(context),
+                      icon: const Icon(Icons.style_outlined),
+                      label: const Text('Looks'),
+                    ),
+                  ],
                 ),
                 if (store.sel.missing.isNotEmpty) ...[
                   const SizedBox(height: 16),
@@ -69,7 +88,8 @@ class HomePage extends StatelessWidget {
                     onPressed: () => showPilha(context),
                     child: Badge(
                       isLabelVisible: pilhaN > 0,
-                      backgroundColor: const Color(0xFF2B5674),
+                      backgroundColor: C.secondary,
+                      textColor: C.onSecondary,
                       label: Text('$pilhaN'),
                       child: const Icon(Icons.layers_outlined),
                     ),
@@ -84,8 +104,8 @@ class HomePage extends StatelessWidget {
                     onPressed: () => showCesto(context),
                     child: Badge(
                       isLabelVisible: cestoN > 0,
-                      backgroundColor: const Color(0xFFE3A33B),
-                      textColor: const Color(0xFF3D2604),
+                      backgroundColor: C.secondary,
+                      textColor: C.onSecondary,
                       label: Text('$cestoN'),
                       child: const Icon(Icons.shopping_basket_outlined),
                     ),
@@ -203,11 +223,19 @@ class _CarouselSection extends StatelessWidget {
               children: [
                 StatusBadge(cur.status),
                 const SizedBox(width: 4),
-                TextButton.icon(
+                const SizedBox(width: 4),
+                // Botão bem visível para ver todas as peças desta parte.
+                OutlinedButton.icon(
                   onPressed: () => showPicker(context, key),
-                  icon: const Icon(Icons.grid_view_rounded, size: 16),
-                  label: Text('${f + 1} de ${list.length}'),
-                  style: TextButton.styleFrom(foregroundColor: C.text2),
+                  icon: const Icon(Icons.grid_view_rounded, size: 18),
+                  label: Text('Ver todas · ${list.length}'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: C.secondary,
+                    side: const BorderSide(color: C.secondary, width: 1.5),
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: const StadiumBorder(),
+                  ),
                 ),
               ],
             ),
@@ -243,7 +271,7 @@ class LayerColumn extends StatelessWidget {
                   ? Container(
                       padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
-                        color: C.accent,
+                        color: C.secondary,
                         borderRadius: BorderRadius.circular(999),
                         boxShadow: const [BoxShadow(color: Color(0x381D2930), blurRadius: 8, offset: Offset(0, 3))],
                       ),
@@ -255,7 +283,7 @@ class LayerColumn extends StatelessWidget {
                             height: 30,
                             child: Center(
                               child: Text('${i + 1}',
-                                  style: const TextStyle(color: C.onAccent, fontWeight: FontWeight.w700)),
+                                  style: const TextStyle(color: C.onSecondary, fontWeight: FontWeight.w700)),
                             ),
                           ),
                           if (arr.length > 1)
@@ -604,8 +632,8 @@ class _AccessoryTile extends StatelessWidget {
                       child: Container(
                         width: 22,
                         height: 22,
-                        decoration: const BoxDecoration(color: C.accent, shape: BoxShape.circle),
-                        child: const Icon(Icons.check_rounded, size: 14, color: C.onAccent),
+                        decoration: const BoxDecoration(color: C.secondary, shape: BoxShape.circle),
+                        child: const Icon(Icons.check_rounded, size: 14, color: C.onSecondary),
                       ),
                     ),
                 ],

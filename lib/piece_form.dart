@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -22,7 +24,8 @@ class PieceFormSheet extends StatefulWidget {
 }
 
 class _PieceFormSheetState extends State<PieceFormSheet> {
-  String? _photo;
+  /// Fotos da peça; a primeira é a capa.
+  final List<String> _photos = [];
   String _typeId = 'camiseta';
   List<ColorTag> _colors = [const ColorTag('Azul', 0xFF26406A)];
   List<String> _tags = [];
@@ -56,7 +59,7 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
     super.initState();
     final p = store.byId(widget.editId);
     if (p != null) {
-      _photo = p.photoPath;
+      _photos.addAll(p.photos);
       _typeId = p.typeId;
       _colors = List<ColorTag>.of(p.colors);
       _tags = List<String>.of(p.tags);
@@ -76,17 +79,19 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
-    final dest = await pickAppPhoto(context, source);
-    if (dest == null || !mounted) return;
+    final added = source == ImageSource.gallery
+        ? await pickAppPhotos(context)
+        : [if (await pickAppPhoto(context, source) case final String d) d];
+    if (added.isEmpty || !mounted) return;
     setState(() {
-      _photo = dest;
+      _photos.addAll(added);
       _photoError = false;
     });
   }
 
   void _save() {
     final name = _desc.text.trim();
-    final needsPhoto = !_editing && _photo == null;
+    final needsPhoto = !_editing && _photos.isEmpty;
     setState(() {
       _forceDesc = name.isEmpty;
       _photoError = needsPhoto;
@@ -100,7 +105,8 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
           tags: _tags,
           patterned: _patterned,
           status: _status,
-          photoPath: _photo);
+          photoPath: _photos.isEmpty ? null : _photos.first,
+          morePhotos: _photos.skip(1).toList());
       Navigator.pop(context);
       widget.messenger.showSnackBar(const SnackBar(content: Text('Alterações salvas.')));
     } else {
@@ -111,7 +117,8 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
           tags: _tags,
           patterned: _patterned,
           status: _status,
-          photoPath: _photo);
+          photoPath: _photos.isEmpty ? null : _photos.first,
+          morePhotos: _photos.skip(1).toList());
       Navigator.pop(context);
       widget.messenger.showSnackBar(const SnackBar(content: Text('Peça salva.')));
     }
@@ -160,18 +167,24 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
   @override
   Widget build(BuildContext context) {
     final tagPool = <String>{...store.allTags, ...store.extraTags, ..._tags}.toList()..sort();
-    final previewPiece = Piece(id: 'preview', name: '', typeId: _typeId, colors: _colors, patterned: _patterned, photoPath: _photo);
+    final previewPiece = Piece(id: 'preview', name: '', typeId: _typeId, colors: _colors, patterned: _patterned, photoPath: _photos.isEmpty ? null : _photos.first);
     return SheetFrame(
       title: _editing ? 'Editar peça' : 'Nova peça',
       footer: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_photoError)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('Adicione uma foto.',
-                  textAlign: TextAlign.center, style: TextStyle(color: C.error, fontWeight: FontWeight.w600)),
+          if (_photoError || (_forceDesc && _desc.text.trim().isEmpty))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                [
+                  if (_photoError) 'Adicione uma foto.',
+                  if (_forceDesc && _desc.text.trim().isEmpty) 'Falta a descrição.',
+                ].join(' '),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: C.error, fontWeight: FontWeight.w600),
+              ),
             ),
           FilledButton(onPressed: _save, child: Text(_editing ? 'Salvar alterações' : 'Salvar peça')),
         ],
@@ -180,7 +193,7 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // ---- foto
-          SectionLabel(_editing ? 'Foto' : 'Foto *'),
+          SectionLabel(_editing ? 'Fotos' : 'Fotos *'),
           Container(
             height: 180,
             decoration: BoxDecoration(
@@ -216,6 +229,18 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
               ],
             ),
           ),
+          if (_photos.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 72,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _photos.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, i) => _thumb(i),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
 
           // ---- tipo
@@ -457,6 +482,51 @@ class _PieceFormSheetState extends State<PieceFormSheet> {
           child: on ? Icon(Icons.check_rounded, size: 18, color: _isLight(c.hex) ? const Color(0xFF1D2930) : Colors.white) : null,
         ),
       ),
+    );
+  }
+
+  /// Miniatura: tocar vira capa; o x tira a foto.
+  Widget _thumb(int i) {
+    final cover = i == 0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Semantics(
+          button: true,
+          label: cover ? 'Foto de capa' : 'Usar como capa',
+          child: GestureDetector(
+            onTap: () => setState(() => _photos.insert(0, _photos.removeAt(i))),
+            child: Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: cover ? C.secondary : C.border, width: cover ? 3 : 1),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Image.file(File(_photos[i]), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            ),
+          ),
+        ),
+        Positioned(
+          top: -6,
+          right: -6,
+          child: Semantics(
+            button: true,
+            label: 'Remover foto',
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => setState(() => _photos.removeAt(i)),
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: const BoxDecoration(color: C.text, shape: BoxShape.circle),
+                child: const Icon(Icons.close_rounded, size: 16, color: C.bg),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

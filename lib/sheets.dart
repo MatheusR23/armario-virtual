@@ -20,13 +20,31 @@ class PilhaSheet extends StatefulWidget {
 
 class _PilhaSheetState extends State<PilhaSheet> {
   int _version = 0;
+  String _mode = 'uma';
+
+  /// Peças puladas (deslizar para baixo): vão para o fim da fila.
+  final List<String> _skipped = [];
+
+  List<Piece> _ordered() {
+    final list = store.pilha;
+    _skipped.removeWhere((id) => !list.any((p) => p.id == id));
+    final first = list.where((p) => !_skipped.contains(p.id)).toList();
+    final later = [for (final id in _skipped) list.firstWhere((p) => p.id == id)];
+    return [...first, ...later];
+  }
+
+  void _skip(Piece p) => setState(() {
+        _skipped.remove(p.id);
+        _skipped.add(p.id);
+        _version++;
+      });
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final list = store.pilha;
+        final list = _ordered();
         if (list.isEmpty) {
           return SheetFrame(
             title: 'Pilha',
@@ -43,106 +61,19 @@ class _PilhaSheetState extends State<PilhaSheet> {
             ),
           );
         }
-        final top = list.first;
-        final rule = store.ruleOf(top);
         return SheetFrame(
           title: 'Pilha',
-          subtitle: '→ cesto · ← guardar',
+          subtitle: plural(list.length, 'peça', 'peças'),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: 340,
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    for (var i = 2; i >= 1; i--)
-                      if (list.length > i)
-                        Positioned(
-                          top: i * 12.0,
-                          child: Transform.scale(
-                            scale: 1 - i * 0.05,
-                            child: Container(
-                              width: 260,
-                              height: 310,
-                              decoration: BoxDecoration(
-                                color: C.surface,
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(color: C.line),
-                              ),
-                            ),
-                          ),
-                        ),
-                    Dismissible(
-                      key: ValueKey('pilha-${top.id}-$_version'),
-                      direction: DismissDirection.horizontal,
-                      onDismissed: (d) {
-                        _version++;
-                        store.sendPilha(top.id, d == DismissDirection.startToEnd ? 'cesto' : 'guardado');
-                      },
-                      background: _swipeLabel('Cesto', Icons.shopping_basket_outlined, const Color(0xFF7A4F0E), Alignment.centerLeft),
-                      secondaryBackground: _swipeLabel('Guardar', Icons.checkroom_outlined, C.success, Alignment.centerRight),
-                      child: Container(
-                        width: 260,
-                        height: 310,
-                        decoration: BoxDecoration(
-                          color: C.surface,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: C.line),
-                          boxShadow: const [BoxShadow(color: Color(0x241D2930), blurRadius: 28, offset: Offset(0, 12))],
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: PieceArt(top, radius: 0, padding: 32)),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(top.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                                  Text(
-                                    '${relDay(top.lastUse)} · ${plural(top.since, 'uso', 'usos')}',
-                                    style: const TextStyle(fontSize: 12, color: C.text2),
-                                  ),
-                                  Text(
-                                    rule == 'cesto' ? 'Vai para o cesto' : 'Volta a ser guardada',
-                                    style: const TextStyle(fontSize: 12, color: C.primaryDark, fontWeight: FontWeight.w600),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              SegTabs<String>(
+                options: const [('uma', 'Uma a uma'), ('todas', 'Todas')],
+                value: _mode,
+                onChanged: (v) => setState(() => _mode = v),
               ),
-              Text('1 de ${list.length}', style: const TextStyle(fontSize: 12, color: C.text2)),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => store.sendPilha(top.id, 'guardado'),
-                      icon: const Icon(Icons.arrow_back_rounded, color: C.success),
-                      label: const Text('Guardar'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => store.sendPilha(top.id, 'cesto'),
-                      icon: const Icon(Icons.arrow_forward_rounded, color: C.warnText),
-                      label: const Text('Cesto'),
-                    ),
-                  ),
-                ],
-              ),
+              const SizedBox(height: 16),
+              if (_mode == 'todas') ..._all(list) else ..._single(list),
               const SizedBox(height: 8),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -151,7 +82,7 @@ class _PilhaSheetState extends State<PilhaSheet> {
                   TextButton.icon(
                     onPressed: () => store.autoDecide(),
                     icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                    label: const Text('Automático'),
+                    label: Text(_mode == 'todas' ? 'Automático em todas' : 'Automático'),
                   ),
                   if (store.undo != null)
                     TextButton.icon(
@@ -166,6 +97,164 @@ class _PilhaSheetState extends State<PilhaSheet> {
         );
       },
     );
+  }
+
+  /// Todas as peças da pilha de uma vez, cada uma com Guardar e Cesto.
+  List<Widget> _all(List<Piece> list) => [
+        for (final p in list)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                SizedBox(width: 56, height: 56, child: PieceArt(p, radius: 12, padding: 6)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                      Text('${relDay(p.lastUse)} · ${plural(p.since, 'uso', 'usos')}',
+                          style: const TextStyle(fontSize: 12, color: C.text2)),
+                    ],
+                  ),
+                ),
+                IconButton.outlined(
+                  tooltip: 'Guardar ${p.name}',
+                  onPressed: () => store.sendPilha(p.id, 'guardado'),
+                  icon: const Icon(Icons.checkroom_outlined, color: C.success),
+                ),
+                const SizedBox(width: 4),
+                IconButton.outlined(
+                  tooltip: '${p.name} para o cesto',
+                  onPressed: () => store.sendPilha(p.id, 'cesto'),
+                  icon: const Icon(Icons.shopping_basket_outlined, color: C.warnText),
+                ),
+              ],
+            ),
+          ),
+      ];
+
+  /// Uma peça por vez: → cesto, ← guardar, ↓ pular.
+  List<Widget> _single(List<Piece> list) {
+    final top = list.first;
+    final rule = store.ruleOf(top);
+    return [
+      const Text('→ cesto · ← guardar · ↓ pular',
+          textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.text2)),
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 340,
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            for (var i = 2; i >= 1; i--)
+              if (list.length > i)
+                Positioned(
+                  top: i * 12.0,
+                  child: Transform.scale(
+                    scale: 1 - i * 0.05,
+                    child: Container(
+                      width: 260,
+                      height: 310,
+                      decoration: BoxDecoration(
+                        color: C.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: C.line),
+                      ),
+                    ),
+                  ),
+                ),
+            // Arrasto vertical aqui dentro ganha da rolagem da janela.
+            GestureDetector(
+              onVerticalDragEnd: (d) {
+                if ((d.primaryVelocity ?? 0) > 250 && list.length > 1) _skip(top);
+              },
+              child: Dismissible(
+                key: ValueKey('pilha-${top.id}-$_version'),
+                direction: DismissDirection.horizontal,
+                onDismissed: (d) {
+                  _version++;
+                  store.sendPilha(top.id, d == DismissDirection.startToEnd ? 'cesto' : 'guardado');
+                },
+                background: _swipeLabel('Cesto', Icons.shopping_basket_outlined, const Color(0xFF7A4F0E), Alignment.centerLeft),
+                secondaryBackground: _swipeLabel('Guardar', Icons.checkroom_outlined, C.success, Alignment.centerRight),
+                child: Container(
+                  width: 260,
+                  height: 310,
+                  decoration: BoxDecoration(
+                    color: C.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: C.line),
+                    boxShadow: const [BoxShadow(color: Color(0x241D2930), blurRadius: 28, offset: Offset(0, 12))],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: PieceArt(top, radius: 0, padding: 32)),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(top.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            Text(
+                              '${relDay(top.lastUse)} · ${plural(top.since, 'uso', 'usos')}',
+                              style: const TextStyle(fontSize: 12, color: C.text2),
+                            ),
+                            Text(
+                              rule == 'cesto' ? 'Vai para o cesto' : 'Volta a ser guardada',
+                              style: const TextStyle(fontSize: 12, color: C.primaryDark, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      Text('1 de ${list.length}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: C.text2)),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => store.sendPilha(top.id, 'guardado'),
+              icon: const Icon(Icons.arrow_back_rounded, color: C.success),
+              label: const Text('Guardar'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (list.length > 1) ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _skip(top),
+                icon: const Icon(Icons.arrow_downward_rounded),
+                label: const Text('Pular'),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => store.sendPilha(top.id, 'cesto'),
+              icon: const Icon(Icons.arrow_forward_rounded, color: C.warnText),
+              label: const Text('Cesto'),
+            ),
+          ),
+        ],
+      ),
+    ];
   }
 
   Widget _swipeLabel(String text, IconData icon, Color color, Alignment align) {
@@ -269,9 +358,14 @@ class _CestoSheetState extends State<CestoSheet> {
                                   ],
                                 ),
                               ),
-                              TextButton(
+                              OutlinedButton.icon(
                                 onPressed: () => store.setStatus(p.id, 'emUso'),
-                                child: const Text('À pilha', style: TextStyle(fontSize: 13)),
+                                icon: const Icon(Icons.undo_rounded, size: 18),
+                                label: const Text('Voltar à pilha', style: TextStyle(fontSize: 13)),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  minimumSize: const Size(0, 40),
+                                ),
                               ),
                             ],
                           ),
@@ -382,7 +476,7 @@ class LookFormSheet extends StatefulWidget {
 
 class _LookFormSheetState extends State<LookFormSheet> {
   final _name = TextEditingController();
-  String _occasion = kOccasions.first;
+  final List<String> _occs = [];
   final List<ColorTag> _colors = [];
   String? _photo;
   bool _force = false;
@@ -399,7 +493,7 @@ class _LookFormSheetState extends State<LookFormSheet> {
       return;
     }
     setState(() {
-      _occasion = _occName.text.trim();
+      _occs.add(_occName.text.trim());
       _occName.clear();
       _newOcc = false;
       _occError = null;
@@ -412,7 +506,7 @@ class _LookFormSheetState extends State<LookFormSheet> {
     final l = store.lookById(widget.editId);
     if (l != null) {
       _name.text = l.name;
-      _occasion = l.occasion.isEmpty ? kOccasions.first : l.occasion;
+      _occs.addAll(l.occasions);
       _colors.addAll(l.colors);
       _photo = l.photoPath;
     }
@@ -437,9 +531,9 @@ class _LookFormSheetState extends State<LookFormSheet> {
       return;
     }
     if (_editing) {
-      store.updateLook(widget.editId!, name: n, occasion: _occasion, colors: _colors, photoPath: _photo);
+      store.updateLook(widget.editId!, name: n, occasions: _occs, colors: _colors, photoPath: _photo);
     } else {
-      store.saveLook(n, _occasion, colors: _colors, photoPath: _photo);
+      store.saveLook(n, _occs, colors: _colors, photoPath: _photo);
     }
     Navigator.pop(context);
     widget.messenger.showSnackBar(SnackBar(content: Text(_editing ? 'Look atualizado.' : 'Look salvo.')));
@@ -448,7 +542,7 @@ class _LookFormSheetState extends State<LookFormSheet> {
   @override
   Widget build(BuildContext context) {
     final hasPhoto = _photo != null && File(_photo!).existsSync();
-    final occasions = <String>{...store.occasions, _occasion}.toList();
+    final occasions = <String>{...store.occasions, ..._occs}.toList();
     return SheetFrame(
       title: _editing ? 'Editar look' : 'Novo look',
       footer: FilledButton(onPressed: _save, child: const Text('Salvar look')),
@@ -507,13 +601,19 @@ class _LookFormSheetState extends State<LookFormSheet> {
             forceError: _force,
           ),
           const SizedBox(height: 24),
-          const SectionLabel('Ocasião'),
+          const SectionLabel('Ocasiões'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (final o in occasions)
-                Pill(label: o, selected: _occasion == o, onTap: () => setState(() => _occasion = o)),
+                Pill(
+                  label: o,
+                  selected: _occs.contains(o),
+                  onTap: () => setState(() {
+                    if (!_occs.remove(o)) _occs.add(o);
+                  }),
+                ),
               Pill(
                 label: 'Nova',
                 selected: false,
@@ -657,6 +757,77 @@ class GalleryGrid extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+// ============================================================== Escolher look (Início)
+Future<void> showLookPicker(BuildContext context) => showAppSheet(context, (_) => const LookPickerSheet());
+
+class LookPickerSheet extends StatelessWidget {
+  const LookPickerSheet({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final looks = List<Look>.of(store.looks)
+      ..sort((a, b) => a.fav != b.fav ? (a.fav ? -1 : 1) : a.name.compareTo(b.name));
+    return SheetFrame(
+      title: 'Looks',
+      child: looks.isEmpty
+          ? const EmptyState(icon: Icons.style_outlined, text: 'Nenhum look salvo.')
+          : GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.78,
+              children: [
+                for (final l in looks)
+                  Semantics(
+                    button: true,
+                    label: 'Usar ${l.name}',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.pop(context);
+                        store.useLook(l.id);
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(color: C.tile, borderRadius: BorderRadius.circular(16)),
+                              child: LookArt(l, radius: 12),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              if (l.fav) ...[
+                                const Icon(Icons.star_rounded, size: 16, color: C.secondary),
+                                const SizedBox(width: 4),
+                              ],
+                              Expanded(
+                                child: Text(l.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                              ),
+                            ],
+                          ),
+                          Text(l.occasion.isEmpty ? plural(l.uses, 'uso', 'usos') : l.occasion,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: C.text2)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }
